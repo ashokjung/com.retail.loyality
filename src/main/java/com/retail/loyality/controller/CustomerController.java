@@ -1,78 +1,62 @@
 package com.retail.loyality.controller;
 
 import com.retail.loyality.config.Endpoints;
-import com.retail.loyality.exception.CustomerAddressException;
-import com.retail.loyality.exception.CustomerContactException;
-import com.retail.loyality.exception.CustomerException;
-import com.retail.loyality.models.Customer;
+import com.retail.loyality.config.OpenApiConfig;
 import com.retail.loyality.models.CustomerAddress;
 import com.retail.loyality.models.CustomerContactDetails;
+import com.retail.loyality.request.CustomerRequest;
 import com.retail.loyality.response.CustomerResponse;
-import com.retail.loyality.service.CustomerAddressService;
-import com.retail.loyality.service.CustomerContactService;
 import com.retail.loyality.service.CustomerService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Customer Controller", description = "Operations related to customers")
 @RestController
+@RequestMapping(path = Endpoints.CUSTOMERS, produces = MediaType.APPLICATION_JSON_VALUE)
+@Tag(name = "Customer", description = "Operations related to customers")
+@SecurityRequirement(name = OpenApiConfig.JWT_SCHEME)
 public class CustomerController {
 
-    @Autowired
-    private CustomerService customerService;
-    @Autowired
-    private CustomerAddressService customerAddressService;
-    @Autowired
-    private CustomerContactService customerContactService;
+    private final CustomerService customerService;
 
-    @Operation(summary = "Add new Customer", description = "Add new Customer",
-                tags = {"Customer"},
-                security = @SecurityRequirement(name = "jwtToken"))
-    @RequestMapping(method = RequestMethod.POST, path = Endpoints.addCustomer, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> addCustomer(@RequestBody Customer customer) throws CustomerException {
-        CustomerResponse customerResponse = null;
-        customerResponse = customerService.createCustomer(customer);
-        return ResponseEntity.ok().body(customerResponse);
+    public CustomerController(CustomerService customerService) {
+        this.customerService = customerService;
     }
 
-
-    @Operation(summary = "Update Existing Customer", description = "Update Existing Customer",
-                tags = {"Customer"},
-                security = @SecurityRequirement(name = "jwtToken"))
-    @RequestMapping(method = RequestMethod.PUT, path = Endpoints.updateCustomer, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> updateCustomer(@PathVariable long customerId, @RequestBody Customer customer)
-            throws CustomerException {
-        CustomerResponse customerResponse = null;
-        customerResponse = customerService.updateCustomer(customerId, customer);
-        return ResponseEntity.ok().body(customerResponse);
+    @Operation(summary = "Add new customer")
+    @PostMapping
+    public CustomerResponse addCustomer(@RequestBody CustomerRequest request) {
+        var customerId = customerService.createCustomer(request);
+        return CustomerResponse.success("Customer created Successfully", customerId);
     }
 
-    @Operation(summary = "Update Customer Address", description = "Update Customer Address",
-                tags = {"Customer"},
-                security = @SecurityRequirement(name = "jwtToken"))
-    @RequestMapping(method = RequestMethod.PUT, path = Endpoints.updateCustomerAddress, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> updateCustomerAddress(@PathVariable long customerId,
-                                                   @RequestBody CustomerAddress customerAddress)
-            throws CustomerAddressException {
-        CustomerResponse customerResponse = null;
-        customerResponse = customerAddressService.updateCustomerAddress(customerId, customerAddress);
-        return ResponseEntity.ok().body(customerResponse);
+    @Operation(summary = "Update existing customer")
+    @PutMapping(Endpoints.CUSTOMER_BY_ID)
+    public CustomerResponse updateCustomer(@PathVariable long customerId, @RequestBody CustomerRequest request) {
+        customerService.updateCustomer(customerId, request);
+        return CustomerResponse.success("Customer Updated Successfully", customerId);
     }
-    
-    @Operation(summary = "Update Customer Contact Details", description = "Update Customer Contact Details",
-                
-                tags = {"Customer"},
-                security = @SecurityRequirement(name = "jwtToken"))
-    public ResponseEntity<?> updateCustomerContactDetails(@PathVariable long customerId,
-                                                          @RequestBody CustomerContactDetails customerContactDetails)
-            throws CustomerContactException {
-        CustomerResponse customerResponse = null;
-        customerResponse = customerContactService.updateCustomerContact(customerId, customerContactDetails);
-        return ResponseEntity.ok().body(customerResponse);
+
+    @Operation(summary = "Update customer address")
+    @PutMapping(Endpoints.CUSTOMER_ADDRESS)
+    public CustomerResponse updateCustomerAddress(@PathVariable long customerId,
+                                                  @RequestBody CustomerAddress address) {
+        customerService.updateAddress(customerId, address);
+        return CustomerResponse.success("Customer Address Updated Successfully", customerId);
+    }
+
+    @Operation(summary = "Update customer contact details")
+    @PutMapping(Endpoints.CUSTOMER_CONTACT)
+    public CustomerResponse updateCustomerContactDetails(@PathVariable long customerId,
+                                                         @RequestBody CustomerContactDetails contactDetails) {
+        customerService.updateContactDetails(customerId, contactDetails);
+        return CustomerResponse.success("Customer Contact Updated Successfully", customerId);
     }
 }

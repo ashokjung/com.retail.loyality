@@ -1,22 +1,8 @@
 package com.retail.loyality.response;
 
-public class CustomerResponse {
-    private String status;
-    private String message;
+public record CustomerResponse(String status, String message, long customerId) {
 
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
+    public static CustomerResponse success(String message, long customerId) {
+        return new CustomerResponse("success", message, customerId);
     }
 }

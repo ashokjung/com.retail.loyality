@@ -1,52 +1,40 @@
 package com.retail.loyality.util;
 
-import static org.mockito.Mockito.when;
-
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import com.retail.loyality.vo.DatabaseSequence;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.test.context.junit4.SpringRunner;
+import org.springframework.data.mongodb.core.query.Update;
 
-import com.retail.loyality.vo.DatabaseSequence;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 
-@SpringBootTest
-@RunWith(SpringRunner.class)
-public class MongoSequenceGeneratorTest {
+@ExtendWith(MockitoExtension.class)
+class MongoSequenceGeneratorTest {
 
     @Mock
     private MongoOperations mongoOperations;
-
-    DatabaseSequence databaseSequence;
-
-    @Mock
-    Query query;
-
     @InjectMocks
-    private MongoSequenceGenerator mongoSequenceGenerator;
+    private MongoSequenceGenerator generator;
 
-    String seqeunce;
-    long id;
+    @Test
+    void returnsNextValue() {
+        when(mongoOperations.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                eq(DatabaseSequence.class))).thenReturn(new DatabaseSequence("seq", 42));
 
-    @Before
-    public void setup()
-    {
-        databaseSequence = new DatabaseSequence();
-        databaseSequence.setSeq(123l);
-        databaseSequence.setId("USER_SEQUENCE");
-        seqeunce="USER_SEQUENCE";
-        id= 123l;
+        assertThat(generator.generateSequence("seq")).isEqualTo(42);
     }
 
     @Test
-    public void generateSequenceTest()
-    {
-        when(mongoSequenceGenerator.generateSequence(seqeunce)).thenReturn(id);
-        Assert.assertNotNull(id);
+    void failsRatherThanReusingAnIdWhenThereIsNoValue() {
+        assertThatIllegalStateException().isThrownBy(() -> generator.generateSequence("seq"));
     }
 }

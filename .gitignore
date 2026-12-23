@@ -34,3 +34,7 @@ HELP.md
 
 ### VS Code ###
 .vscode/
+
+### Local files ###
+.DS_Store
+.env

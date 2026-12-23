@@ -1,128 +1,73 @@
 package com.retail.loyality.service;
 
-import com.retail.loyality.config.RestMessages;
-import com.retail.loyality.enums.Gender;
-import com.retail.loyality.exception.CustomerException;
+import com.retail.loyality.exception.CustomerNotFoundException;
 import com.retail.loyality.models.Customer;
-import com.retail.loyality.models.CustomerAddress;
-import com.retail.loyality.models.CustomerContactDetails;
-import com.retail.loyality.repository.CustomerDaoRepository;
-import com.retail.loyality.response.CustomerResponse;
+import com.retail.loyality.repository.CustomerRepository;
 import com.retail.loyality.util.MongoSequenceGenerator;
-import org.assertj.core.api.Assertions;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.junit4.SpringRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Date;
+import static com.retail.loyality.TestData.ADDRESS;
+import static com.retail.loyality.TestData.CONTACT;
+import static com.retail.loyality.TestData.CUSTOMER;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.Mockito.*;
+@ExtendWith(MockitoExtension.class)
+class CustomerServiceTest {
 
-@SpringBootTest
-@RunWith(SpringRunner.class)
-public class CustomerServiceTest {
+    private static final long ID = 123L;
 
-    Customer customer;
-    Customer customerWithNoData;
-    CustomerAddress customerAddress;
-    CustomerContactDetails customerContactDetails;
-    Date date;
-    long customerId;
-    boolean status;
-    CustomerResponse customerResponse;
-    CustomerResponse customerResponseupdate;
     @Mock
-    private CustomerDaoRepository customerDaoRepository;
+    private CustomerRepository repository;
+    @Mock
+    private MongoSequenceGenerator sequenceGenerator;
     @InjectMocks
-    private CustomerServiceImpl customerService;
-    @Mock
-    private MongoSequenceGenerator mongoSequenceGenerator;
-    @Before
-    public void setup() {
-        customerId = 123L;
-        date = new Date();
-        status = Boolean.TRUE;
-        customerAddress = new CustomerAddress();
-        customerAddress.setAddressLine1("AddressLine1");
-        customerAddress.setAddressLine2("AddressLine2");
-        customerAddress.setAddressLine3("AddressLine3");
-        customerAddress.setPostalCode("560064");
-        customerAddress.setState("Karnataka");
-        customerAddress.setCountry("India");
+    private CustomerService service;
 
-        customerContactDetails = new CustomerContactDetails();
-        customerContactDetails.setEveningPhoneNumber("+918095713751");
-        customerContactDetails.setDaytimePhoneNumber("+918095713751");
-        customerContactDetails.setMobilePhoneNumber("+918095713751");
+    @Test
+    void createStoresCustomerUnderGeneratedId() {
+        when(sequenceGenerator.generateSequence(Customer.SEQUENCE_NAME)).thenReturn(ID);
 
-        customer = new Customer();
-        customer.setAge(30);
-        //customer.setCustomerId(123L);
-        customer.setDateOfbirth(date);
-        customer.setGender(Gender.MALE);
-        customer.setFirstName("FirstName");
-        customer.setLastName("LastName");
-        customer.setCustomerAddress(customerAddress);
-        customer.setCustomerContactDetails(customerContactDetails);
-        customerWithNoData = new Customer();
+        assertThat(service.createCustomer(CUSTOMER)).isEqualTo(ID);
 
-        customerResponse = new CustomerResponse();
-        customerResponseupdate = new CustomerResponse();
-
-
+        verify(repository).insert(CUSTOMER.toCustomer(ID));
     }
 
     @Test
-    public void addCustomerServiceTest() throws CustomerException {
+    void updatesSucceedForExistingCustomer() {
+        when(repository.replaceExisting(CUSTOMER.toCustomer(ID))).thenReturn(true);
+        when(repository.updateAddress(ID, ADDRESS)).thenReturn(true);
+        when(repository.updateContactDetails(ID, CONTACT)).thenReturn(true);
 
-        doNothing().when(customerDaoRepository).createCustomer(Mockito.any());
-        when(mongoSequenceGenerator.generateSequence(Mockito.any())).thenReturn(Mockito.anyLong());
-        customerResponse =customerService.createCustomer(customer);
-        Assert.assertNotNull(customerResponse);
-        Assert.assertEquals(RestMessages.success,customerResponse.getStatus());
-        Assert.assertEquals(RestMessages.createCustomerSuccess,customerResponse.getMessage());
+        assertThatNoException().isThrownBy(() -> {
+            service.updateCustomer(ID, CUSTOMER);
+            service.updateAddress(ID, ADDRESS);
+            service.updateContactDetails(ID, CONTACT);
+        });
     }
 
     @Test
-    public void updateCustomerServiceTest() throws CustomerException {
-        doNothing().when(customerDaoRepository).updateCustomer(Mockito.anyLong(), Mockito.any());
-        customerResponse = customerService.updateCustomer(Mockito.anyLong(), Mockito.any());
-        Assert.assertEquals(RestMessages.success, customerResponse.getStatus());
-        Assert.assertEquals(RestMessages.updateCustomerSuccess, customerResponse.getMessage());
-        Assert.assertNotNull(customerResponse);
-
+    void updateOfUnknownCustomerFails() {
+        assertThatExceptionOfType(CustomerNotFoundException.class)
+                .isThrownBy(() -> service.updateCustomer(ID, CUSTOMER)).withMessageContaining("123");
     }
 
     @Test
-    public void addCustomerServiceTestWithException() throws CustomerException {
-
-        doThrow(new CustomerException(RestMessages.invalidCustomer)).when(customerDaoRepository).createCustomer(Mockito.any());
-        Throwable thrown = catchThrowable(() ->
-                customerService.createCustomer(customer)
-        );
-        Assertions.assertThat(thrown)
-                .isInstanceOf(CustomerException.class);
-
+    void addressUpdateOfUnknownCustomerFails() {
+        assertThatExceptionOfType(CustomerNotFoundException.class)
+                .isThrownBy(() -> service.updateAddress(ID, ADDRESS));
     }
 
     @Test
-    public void updateCustomerServiceTestWithException() throws CustomerException {
-
-        doThrow(new CustomerException(RestMessages.invalidCustomer)).when(customerDaoRepository).updateCustomer(Mockito.anyLong(), Mockito.any());
-        Throwable thrown = catchThrowable(() ->
-                customerService.updateCustomer(customerId, customer)
-        );
-        Assertions.assertThat(thrown)
-                .isInstanceOf(CustomerException.class);
-
+    void contactUpdateOfUnknownCustomerFails() {
+        assertThatExceptionOfType(CustomerNotFoundException.class)
+                .isThrownBy(() -> service.updateContactDetails(ID, CONTACT));
     }
-
-
 }
