@@ -1,4 +1,5 @@
-IMAGE_NAME ?= retail-loyality
+# Same name as CI, which uses the GitHub repository name.
+IMAGE_NAME ?= com.retail.loyality
 TAG        ?= latest
 SONAR_URL  ?= http://localhost:9000
 OPEN       ?= $(if $(filter Darwin,$(shell uname)),open,xdg-open)
