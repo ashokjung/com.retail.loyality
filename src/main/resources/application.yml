@@ -1,38 +1,56 @@
 server:
   port: 8081
+  shutdown: graceful
 
 spring:
-  data:
-    mongodb:
-      uri: mongodb://adminUser:adminUser@localhost:27017/loyaltyDb
-      #database: loyaltyDb
-      #host: localhost
-      #port: 27017
+  application:
+    name: retail-loyality
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    deserialization:
+      # A request may leave out "age"; it is then stored as 0.
+      fail-on-null-for-primitives: false
+  mongodb:
+    # The default matches the database started by docker-compose.yml.
+    uri: ${MONGODB_URI:mongodb://adminUser:adminUser@localhost:27017/loyaltyDb?authSource=admin}
 
 management:
   endpoints:
     web:
       exposure:
-        include: "*"
-  metrics:
-    export:
-      atlas:
-        enabled: false
+        # Do not use "*": env and heapdump would expose secrets.
+        include: health,info,metrics
   endpoint:
     health:
-      show-details: always
-  trace:
-    http:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+    java:
       enabled: true
 
 info:
   app:
     name: CustomerLoyalty
     description: Customer Loyalty
-    encoding: UTF-8
     version: 1.0.1
-    java:
-      version: 1.8
+
+logging:
+  file:
+    # Set LOG_FILE to an empty value to log to the console only (the Docker image does this).
+    name: ${LOG_FILE:logs/retail-loyality.log}
 
 jwt:
-  secret: clubcardAdminUser
+  # At least 64 bytes, e.g. from "openssl rand -hex 64". A random secret is used when empty.
+  secret: ${JWT_SECRET:}
+  validity: 5h
+
+admin:
+  username: ${ADMIN_USERNAME:clubcardAdminUser}
+  # Development default (password: "password"). Always override ADMIN_PASSWORD_HASH in a real deployment.
+  # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
+  password-hash: ${ADMIN_PASSWORD_HASH:$2a$10$slYQmyNdGzTn7ZLBXBChFOC9f6kFjAqPhccnP6DxlWXx2lPk1C3G6}

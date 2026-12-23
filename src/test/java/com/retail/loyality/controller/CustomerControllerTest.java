@@ -1,190 +1,164 @@
 package com.retail.loyality.controller;
 
-import static org.hamcrest.Matchers.is;
+import com.retail.loyality.exception.CustomerNotFoundException;
+import com.retail.loyality.request.CustomerRequest;
+import com.retail.loyality.security.JwtTokenService;
+import com.retail.loyality.security.config.JwtConfig;
+import com.retail.loyality.security.config.WebSecurityConfig;
+import com.retail.loyality.service.CustomerService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import static com.retail.loyality.TestData.ADDRESS;
+import static com.retail.loyality.TestData.CONTACT;
+import static com.retail.loyality.TestData.CUSTOMER;
+import static com.retail.loyality.TestData.CUSTOMER_JSON;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Date;
+// The handler logs the stack trace of the error that one test provokes on purpose; keep it out of the build output.
+@WebMvcTest(properties = "logging.level.com.retail.loyality.exception.ApiExceptionHandler=off")
+@Import({WebSecurityConfig.class, JwtConfig.class, JwtTokenService.class})
+class CustomerControllerTest {
 
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mockito;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.json.JacksonJsonParser;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.web.FilterChainProxy;
-import org.springframework.test.context.junit4.SpringRunner;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.result.MockMvcResultHandlers;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.retail.loyality.config.Endpoints;
-import com.retail.loyality.enums.Gender;
-import com.retail.loyality.models.Customer;
-import com.retail.loyality.models.CustomerAddress;
-import com.retail.loyality.models.CustomerContactDetails;
-import com.retail.loyality.response.CustomerResponse;
-import com.retail.loyality.security.request.JwtRequest;
-import com.retail.loyality.service.CustomerAddressService;
-import com.retail.loyality.service.CustomerContactService;
-import com.retail.loyality.service.CustomerService;
-
-@SpringBootTest
-@RunWith(SpringRunner.class)
-@AutoConfigureMockMvc
-public class CustomerControllerTest {
-
-    Customer customer;
-    CustomerAddress customerAddress;
-    CustomerContactDetails customerContactDetails;
-    Date date;
-    ObjectMapper mapper;
-    long customerId;
-    JwtRequest userDetails;
     @Autowired
     private MockMvc mockMvc;
-    @MockBean
-    private CustomerAddressService customerAddressService;
-    @MockBean
-    private CustomerContactService customerContactService;
-    @MockBean
+    @Autowired
+    private JwtTokenService tokenService;
+    @MockitoBean
     private CustomerService customerService;
-    @Autowired
-    private WebApplicationContext webApplicationContext;
-    @Autowired
-    private FilterChainProxy springSecurityFilterChain;
-    @MockBean
-    private AuthenticationManager authenticationManager;
-
-    @Before
-    public void setup() {
-        date = new Date();
-        mapper = new ObjectMapper();
-        customerId = 123456789l;
-        customerAddress = new CustomerAddress();
-        customerAddress.setAddressLine1("AddressLine1");
-        customerAddress.setAddressLine2("AddressLine2");
-        customerAddress.setAddressLine3("AddressLine3");
-        customerAddress.setPostalCode("560064");
-        customerAddress.setState("Karnataka");
-        customerAddress.setCountry("India");
-
-        customerContactDetails = new CustomerContactDetails();
-        customerContactDetails.setEveningPhoneNumber("+918095713751");
-        customerContactDetails.setDaytimePhoneNumber("+918095713751");
-        customerContactDetails.setMobilePhoneNumber("+918095713751");
-
-        customer = new Customer();
-        customer.setAge(30);
-        //customer.setCustomerId(123l);
-        customer.setDateOfbirth(date);
-        customer.setGender(Gender.MALE);
-        customer.setFirstName("FirstName");
-        customer.setLastName("LastName");
-        customer.setCustomerAddress(customerAddress);
-        customer.setCustomerContactDetails(customerContactDetails);
-
-        userDetails = new JwtRequest();
-        userDetails.setUsername("clubcardAdminUser");
-        userDetails.setPassword("password");
-        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).addFilter(springSecurityFilterChain).build();
-    }
-
 
     @Test
-    public void addCustomer() throws Exception {
+    void addCustomerReturnsGeneratedId() throws Exception {
+        when(customerService.createCustomer(CUSTOMER)).thenReturn(7L);
 
-
-        String accessToken = obtainAccessToken(userDetails);
-        when(customerService.createCustomer(customer)).thenReturn(new CustomerResponse());
-        this.mockMvc.perform(post( Endpoints.addCustomer)
-                .contentType("application/json")
-                .header("Authorization", "Bearer " + accessToken)
-                .content(mapper.writeValueAsString(customer)))
-                .andExpect(status().isOk());
+        mockMvc.perform(authorized(post("/api/v1/customer"), CUSTOMER_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.customerId").value(7));
     }
 
     @Test
-    public void updateCustomer() throws Exception {
-        String accessToken = obtainAccessToken(userDetails);
-        when(customerService.updateCustomer(customerId, customer)).thenReturn(new CustomerResponse());
-        this.mockMvc.perform(put(Endpoints.updateCustomer, customerId)
-                .contentType("application/json")
-                .header("Authorization", "Bearer " + accessToken)
-                .content(mapper.writeValueAsString(customer)))
-                .andExpect(status().isOk());
+    void addCustomerAcceptsPartialData() throws Exception {
+        mockMvc.perform(authorized(post("/api/v1/customer"), """
+                {"firstName": "Only"}
+                """)).andExpect(status().isOk());
+
+        verify(customerService).createCustomer(new CustomerRequest("Only", null, 0, null, null, null, null));
     }
 
     @Test
-    public void updateCustomerAddressTest() throws Exception {
-        String accessToken = obtainAccessToken(userDetails);
-        when(customerAddressService.addCustomerAddress(customerId, customerAddress)).thenReturn(new CustomerResponse());
-        this.mockMvc.perform(put( Endpoints.updateCustomerAddress, customerId)
-                .contentType("application/json")
-                .header("Authorization", "Bearer " + accessToken)
-                .content(mapper.writeValueAsString(customerAddress)))
-                .andExpect(status().isOk());
-    }
+    void updateCustomer() throws Exception {
+        mockMvc.perform(authorized(put("/api/v1/customer/7"), CUSTOMER_JSON)).andExpect(status().isOk());
 
-
-    @Test
-    public void updateCustomerContactTest() throws Exception {
-        String accessToken = obtainAccessToken(userDetails);
-        when(customerContactService.addCustomerContact(customerId, customerContactDetails)).thenReturn(new CustomerResponse());
-        this.mockMvc.perform(put(Endpoints.updateCustomerContactDetails, customerId)
-                .contentType("application/json")
-                .header("Authorization", "Bearer " + accessToken)
-                .content(mapper.writeValueAsString(customerContactDetails)))
-                .andExpect(status().isOk());
+        verify(customerService).updateCustomer(7, CUSTOMER);
     }
 
     @Test
-    public void updateCustomerContactDetailsTesForBadCrdentials() throws Exception {
-        userDetails.setUsername("test");
-        when(authenticationManager.authenticate(Mockito.any())).thenThrow(new BadCredentialsException("Bad Credentials"));
-        this.mockMvc.perform(post("/authenticate")
-                .contentType("application/json")
-                .content(mapper.writeValueAsString(userDetails)))
-                .andDo(MockMvcResultHandlers.print())
-                .andExpect(jsonPath("$.message", is("INVALID_CREDENTIALS")));
+    void updateAddress() throws Exception {
+        mockMvc.perform(authorized(put("/api/v1/customer/address/7"), """
+                {"addressLine1": "Line1", "addressLine2": "Line2", "addressLine3": "Line3",
+                 "state": "Karnataka", "country": "India", "postalCode": "560064"}
+                """)).andExpect(status().isOk());
+
+        verify(customerService).updateAddress(7, ADDRESS);
     }
 
     @Test
-    public void updateCustomerContactDetailsTesForDisabledUser() throws Exception {
-        userDetails.setUsername("test");
-        when(authenticationManager.authenticate(Mockito.any())).thenThrow(new DisabledException("USER_DISABLED"));
-        this.mockMvc.perform(post("/authenticate")
-                .contentType("application/json")
-                .content(mapper.writeValueAsString(userDetails)))
-                .andDo(MockMvcResultHandlers.print())
-                .andExpect(jsonPath("$.message", is("USER_DISABLED")));
+    void updateContactDetails() throws Exception {
+        mockMvc.perform(authorized(put("/api/v1/customer/contact/7"), """
+                {"mobilePhoneNumber": "+910000000001", "daytimePhoneNumber": "+910000000002",
+                 "eveningPhoneNumber": "+910000000003"}
+                """)).andExpect(status().isOk());
+
+        verify(customerService).updateContactDetails(7, CONTACT);
     }
 
-    private String obtainAccessToken(JwtRequest userDetails) throws Exception {
-        ResultActions result
-                =
-                this.mockMvc.perform(post("/authenticate")
-                        .contentType("application/json")
-                        .content(mapper.writeValueAsString(userDetails)))
-                        .andExpect(status().isOk());
+    @Test
+    void unknownCustomerIsNotFound() throws Exception {
+        doThrow(new CustomerNotFoundException(7)).when(customerService).updateCustomer(7, CUSTOMER);
 
-        String resultString = result.andReturn().getResponse().getContentAsString();
-
-        JacksonJsonParser jsonParser = new JacksonJsonParser();
-        return jsonParser.parseMap(resultString).get("token").toString();
-
+        mockMvc.perform(authorized(put("/api/v1/customer/7"), CUSTOMER_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value("failure"));
     }
 
+    @Test
+    void unexpectedErrorDoesNotLeakDetails() throws Exception {
+        when(customerService.createCustomer(CUSTOMER)).thenThrow(new IllegalStateException("db password is x"));
+
+        mockMvc.perform(authorized(post("/api/v1/customer"), CUSTOMER_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value("Internal server error"));
+    }
+
+    @Test
+    void malformedJsonIsBadRequest() throws Exception {
+        mockMvc.perform(authorized(post("/api/v1/customer"), "{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("failure"));
+    }
+
+    @Test
+    void requestWithoutTokenIsUnauthorized() throws Exception {
+        mockMvc.perform(post("/api/v1/customer").contentType(MediaType.APPLICATION_JSON).content(CUSTOMER_JSON))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void requestWithInvalidTokenIsUnauthorized() throws Exception {
+        mockMvc.perform(post("/api/v1/customer").header("Authorization", "Bearer not-a-token")
+                        .contentType(MediaType.APPLICATION_JSON).content(CUSTOMER_JSON))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void correctCredentialsGiveToken() throws Exception {
+        authenticate("clubcardAdminUser", "password")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    @Test
+    void wrongPasswordIsUnauthorized() throws Exception {
+        authenticate("clubcardAdminUser", "wrong")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    void unknownUserIsUnauthorized() throws Exception {
+        authenticate("nobody", "password")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("INVALID_CREDENTIALS"));
+    }
+
+    private ResultActions authenticate(String user, String password)
+            throws Exception {
+        return mockMvc.perform(post("/authenticate").contentType(MediaType.APPLICATION_JSON).content("""
+                {"username": "%s", "password": "%s"}
+                """.formatted(user, password)));
+    }
+
+    private MockHttpServletRequestBuilder authorized(MockHttpServletRequestBuilder request, String json) {
+        return request.header("Authorization", "Bearer " + tokenService.generateToken("clubcardAdminUser"))
+                .contentType(MediaType.APPLICATION_JSON).content(json);
+    }
 }
